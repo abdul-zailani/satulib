@@ -1,0 +1,62 @@
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/opannapo/statulib/healthcheck"
+	"github.com/redis/go-redis/v9"
+)
+
+func getEnv(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func main() {
+	port := getEnv("PORT", "8081")
+	redisAddr := getEnv("REDIS_ADDR", "localhost:6379")
+	typesenseURL := getEnv("TYPESENSE_URL", "http://localhost:8108/health")
+
+	rdb := redis.NewClient(&redis.Options{
+		Addr: redisAddr,
+	})
+	defer func() { _ = rdb.Close() }()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", healthcheck.NewHandler(healthcheck.Config{
+		ServiceName:       "Service A",
+		ServiceKey:        "servicea_url",
+		Environment:       "production",
+		Version:           "1.0.0",
+		DegradedThreshold: 5 * time.Second,
+		Timeout:           10 * time.Second,
+		Checks: []healthcheck.Check{
+			{
+				Name:     "redis",
+				Critical: false,
+				Fn: healthcheck.RedisCheck(func(ctx context.Context) error {
+					return rdb.Ping(ctx).Err()
+				}),
+			},
+			{
+				Name:     "typesense",
+				Critical: false,
+				Fn: healthcheck.HTTPCheck(healthcheck.HTTPConfig{
+					Method: healthcheck.HTTPMethodGET,
+					URL:    typesenseURL,
+				}),
+			},
+		},
+	}))
+
+	log.Printf("servicea listening on :%s", port)
+	if err := http.ListenAndServe(":"+port, mux); err != nil {
+		log.Fatal(err)
+	}
+}
