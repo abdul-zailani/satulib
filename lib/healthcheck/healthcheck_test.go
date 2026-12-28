@@ -148,3 +148,82 @@ func TestNewHandler_MethodNotAllowedAndHead(t *testing.T) {
 		t.Fatalf("expected empty body for HEAD, got %d bytes", headRec.Body.Len())
 	}
 }
+
+func TestNewHandler_NilAndPanicCheck(t *testing.T) {
+	handler := NewHandler(Config{
+		ServiceName: "Resilient Service",
+		Checks: []Check{
+			{Name: "nil-check", Critical: true, Fn: nil},
+			{Name: "panic-check", Critical: false, Fn: func(ctx context.Context) error { panic("boom") }},
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	rec := httptest.NewRecorder()
+	handler(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d", rec.Code)
+	}
+
+	var resp Response
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if resp.Status != StatusDown {
+		t.Fatalf("expected status %q, got %q", StatusDown, resp.Status)
+	}
+	if resp.Checks[0].Status != StatusDown || resp.Checks[0].Error == "" {
+		t.Fatalf("expected nil-check to be down with error, got %+v", resp.Checks[0])
+	}
+	if resp.Checks[1].Status != StatusDown || resp.Checks[1].Error == "" {
+		t.Fatalf("expected panic-check to be down with error, got %+v", resp.Checks[1])
+	}
+}
+
+func TestNewHandler_TimeoutAndDecimalLatency(t *testing.T) {
+	handler := NewHandler(Config{
+		ServiceName: "Timeout Service",
+		Timeout:     25 * time.Millisecond,
+		Checks: []Check{
+			{
+				Name:     "fast",
+				Critical: false,
+				Fn: func(ctx context.Context) error {
+					time.Sleep(100 * time.Microsecond)
+					return nil
+				},
+			},
+			{
+				Name:     "hanging",
+				Critical: true,
+				Fn: func(ctx context.Context) error {
+					time.Sleep(200 * time.Millisecond)
+					return nil
+				},
+			},
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	rec := httptest.NewRecorder()
+	handler(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d", rec.Code)
+	}
+
+	var resp Response
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if resp.LatencyMs <= 0 {
+		t.Fatalf("expected positive decimal latency_ms, got %v", resp.LatencyMs)
+	}
+	if resp.Checks[0].LatencyMs <= 0 || resp.Checks[0].LatencyMs >= 10 {
+		t.Fatalf("expected sub-10ms positive decimal latency for fast check, got %v", resp.Checks[0].LatencyMs)
+	}
+	if resp.Checks[1].Status != StatusDown {
+		t.Fatalf("expected hanging check to be down, got %+v", resp.Checks[1])
+	}
+}

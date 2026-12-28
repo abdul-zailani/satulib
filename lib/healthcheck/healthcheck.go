@@ -3,6 +3,7 @@ package healthcheck
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sync"
 	"time"
@@ -43,10 +44,10 @@ type Config struct {
 
 // CheckResult represents the outcome of an individual dependency check.
 type CheckResult struct {
-	Name      string `json:"name"`
-	Status    Status `json:"status"`
-	LatencyMs int64  `json:"latency_ms"`
-	Error     string `json:"error,omitempty"`
+	Name      string  `json:"name"`
+	Status    Status  `json:"status"`
+	LatencyMs float64 `json:"latency_ms"`
+	Error     string  `json:"error,omitempty"`
 }
 
 // Response is the JSON payload returned by the healthcheck endpoint.
@@ -57,7 +58,7 @@ type Response struct {
 	Version     string        `json:"version,omitempty"`
 	Status      Status        `json:"status"`
 	Timestamp   string        `json:"timestamp"`
-	LatencyMs   int64         `json:"latency_ms"`
+	LatencyMs   float64       `json:"latency_ms"`
 	Checks      []CheckResult `json:"checks,omitempty"`
 }
 
@@ -97,7 +98,7 @@ func NewHandler(cfg Config) http.HandlerFunc {
 			Version:     cfg.Version,
 			Status:      overallStatus,
 			Timestamp:   time.Now().UTC().Format(time.RFC3339),
-			LatencyMs:   totalLatency.Milliseconds(),
+			LatencyMs:   durationMs(totalLatency),
 			Checks:      results,
 		}
 
@@ -111,36 +112,78 @@ func NewHandler(cfg Config) http.HandlerFunc {
 	}
 }
 
+func durationMs(d time.Duration) float64 {
+	return float64(d) / float64(time.Millisecond)
+}
+
 func runChecks(ctx context.Context, checks []Check) []CheckResult {
 	if len(checks) == 0 {
 		return nil
 	}
 
-	results := make([]CheckResult, len(checks))
+	channels := make([]chan CheckResult, len(checks))
 	var wg sync.WaitGroup
 	wg.Add(len(checks))
 
 	for i, chk := range checks {
-		go func(idx int, c Check) {
+		ch := make(chan CheckResult, 1)
+		channels[i] = ch
+		go func(c Check, out chan<- CheckResult) {
 			defer wg.Done()
 			chkStart := time.Now()
+
+			if c.Fn == nil {
+				out <- CheckResult{
+					Name:      c.Name,
+					Status:    StatusDown,
+					LatencyMs: durationMs(time.Since(chkStart)),
+					Error:     "check function is nil",
+				}
+				return
+			}
+
+			defer func() {
+				if r := recover(); r != nil {
+					out <- CheckResult{
+						Name:      c.Name,
+						Status:    StatusDown,
+						LatencyMs: durationMs(time.Since(chkStart)),
+						Error:     fmt.Sprintf("panic: %v", r),
+					}
+				}
+			}()
+
 			err := c.Fn(ctx)
 			elapsed := time.Since(chkStart)
 
 			res := CheckResult{
 				Name:      c.Name,
 				Status:    StatusUp,
-				LatencyMs: elapsed.Milliseconds(),
+				LatencyMs: durationMs(elapsed),
 			}
 			if err != nil {
 				res.Status = StatusDown
 				res.Error = err.Error()
 			}
-			results[idx] = res
-		}(i, chk)
+			out <- res
+		}(chk, ch)
 	}
 
-	wg.Wait()
+	results := make([]CheckResult, len(checks))
+	for i, ch := range channels {
+		select {
+		case res := <-ch:
+			results[i] = res
+		case <-ctx.Done():
+			results[i] = CheckResult{
+				Name:      checks[i].Name,
+				Status:    StatusDown,
+				LatencyMs: 0,
+				Error:     ctx.Err().Error(),
+			}
+		}
+	}
+
 	return results
 }
 

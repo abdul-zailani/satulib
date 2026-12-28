@@ -30,15 +30,9 @@ func TestSQLChecks(t *testing.T) {
 	}
 }
 
-func TestRedisMongoAndGeneralChecks(t *testing.T) {
+func TestGeneralCheck(t *testing.T) {
 	ctx := context.Background()
 
-	if err := RedisCheck(func(ctx context.Context) error { return nil })(ctx); err != nil {
-		t.Fatalf("expected nil, got %v", err)
-	}
-	if err := MongoCheck(nil)(ctx); err == nil {
-		t.Fatal("expected error for nil mongo ping fn")
-	}
 	if err := General(func(ctx context.Context) error { return nil })(ctx); err != nil {
 		t.Fatalf("expected nil, got %v", err)
 	}

@@ -3,7 +3,6 @@ package healthcheck
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -36,34 +35,12 @@ func StarRocksCheck(db SQLPinger) CheckFunc {
 	return sqlPingCheck("starrocks", db)
 }
 
-// RedisCheck returns a CheckFunc that executes a Redis ping function (e.g. func(ctx) error { return rdb.Ping(ctx).Err() }).
-func RedisCheck(pingFn CheckFunc) CheckFunc {
-	return namedPingCheck("redis", pingFn)
-}
-
-// MongoCheck returns a CheckFunc that executes a MongoDB ping function (e.g. func(ctx) error { return client.Ping(ctx, nil) }).
-func MongoCheck(pingFn CheckFunc) CheckFunc {
-	return namedPingCheck("mongodb", pingFn)
-}
-
 func sqlPingCheck(name string, db SQLPinger) CheckFunc {
 	return func(ctx context.Context) error {
 		if db == nil {
 			return fmt.Errorf("%s: nil connection pool", name)
 		}
 		if err := db.PingContext(ctx); err != nil {
-			return fmt.Errorf("%s ping: %w", name, err)
-		}
-		return nil
-	}
-}
-
-func namedPingCheck(name string, fn CheckFunc) CheckFunc {
-	return func(ctx context.Context) error {
-		if fn == nil {
-			return errors.New(name + ": nil ping function")
-		}
-		if err := fn(ctx); err != nil {
 			return fmt.Errorf("%s ping: %w", name, err)
 		}
 		return nil
@@ -98,7 +75,10 @@ type HTTPConfig struct {
 	URL     string
 	Headers map[string]string
 	Payload []byte
+	Client  *http.Client
 }
+
+var defaultHTTPClient = &http.Client{}
 
 // HTTPCheck returns a CheckFunc that performs an HTTP request using cfg
 // and expects a 2xx status code. Defaults to GET if Method is empty.
@@ -123,10 +103,16 @@ func HTTPCheck(cfg HTTPConfig) CheckFunc {
 			req.Header.Set(k, v)
 		}
 
-		resp, err := http.DefaultClient.Do(req)
+		client := cfg.Client
+		if client == nil {
+			client = defaultHTTPClient
+		}
+
+		resp, err := client.Do(req)
 		if err != nil {
 			return fmt.Errorf("http %s %s: %w", method, cfg.URL, err)
 		}
+		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
 
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {

@@ -21,7 +21,7 @@ func getEnv(key, fallback string) string {
 func main() {
 	port := getEnv("PORT", "8083")
 	starrocksDSN := getEnv("STARROCKS_DSN", "root@tcp(localhost:9030)/sne?timeout=5s")
-	starrocksURL := getEnv("STARROCKS_URL", "http://localhost:8030/api/health")
+	httpCheckURL := getEnv("HTTP_CHECK_URL", "https://www.google.com")
 
 	srDB, err := sql.Open("mysql", starrocksDSN)
 	if err != nil {
@@ -44,11 +44,11 @@ func main() {
 				Fn:       healthcheck.StarRocksCheck(srDB),
 			},
 			{
-				Name:     "starrocks-fe-http",
+				Name:     "google",
 				Critical: false,
 				Fn: healthcheck.HTTPCheck(healthcheck.HTTPConfig{
 					Method: healthcheck.HTTPMethodGET,
-					URL:    starrocksURL,
+					URL:    httpCheckURL,
 				}),
 			},
 		},
