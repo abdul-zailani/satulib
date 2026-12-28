@@ -12,6 +12,17 @@ Kumpulan common Go library standar untuk digunakan di seluruh microservice.
 |---|---|---|---|
 | `healthcheck` | Endpoint `/health` standar dengan dukungan `up`, `degraded`, `down`, dan `maintenance` | [lib/healthcheck/README.md](lib/healthcheck/README.md) | [example/healthcheck](example/healthcheck) |
 
+## Cara Install
+
+Setiap library berdiri sebagai Go module independen:
+
+```bash
+go get github.com/opannapo/statulib/lib/healthcheck@latest
+go mod tidy
+# atau download module secara eksplisit
+go mod download github.com/opannapo/statulib/lib/healthcheck
+```
+
 ## Menjalankan Semua Unit Test
 
 ```bash
@@ -36,6 +47,17 @@ A collection of standard common Go libraries for microservices.
 | Library | Description | Documentation | Examples |
 |---|---|---|---|
 | `healthcheck` | Standard `/health` endpoint supporting `up`, `degraded`, `down`, and `maintenance` | [lib/healthcheck/README.md](lib/healthcheck/README.md) | [example/healthcheck](example/healthcheck) |
+
+## Installation
+
+Each library is an independent Go module:
+
+```bash
+go get github.com/opannapo/statulib/lib/healthcheck@latest
+go mod tidy
+# or explicitly download the module
+go mod download github.com/opannapo/statulib/lib/healthcheck
+```
 
 ## Running All Unit Tests
 

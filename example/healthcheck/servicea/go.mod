@@ -3,7 +3,7 @@ module servicea
 go 1.26.11
 
 require (
-	github.com/opannapo/statulib v0.0.0
+	github.com/opannapo/statulib/lib/healthcheck v0.0.0
 	github.com/redis/go-redis/v9 v9.24.1
 )
 
@@ -24,4 +24,4 @@ require (
 	golang.org/x/text v0.17.0 // indirect
 )
 
-replace github.com/opannapo/statulib => ./../../../lib
+replace github.com/opannapo/statulib/lib/healthcheck => ./../../../lib/healthcheck

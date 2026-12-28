@@ -56,6 +56,17 @@ Default:
 
 ---
 
+## Instalasi
+
+```bash
+go get github.com/opannapo/statulib/lib/healthcheck@latest
+go mod tidy
+# atau untuk download dependency secara eksplisit
+go mod download github.com/opannapo/statulib/lib/healthcheck
+```
+
+---
+
 ## Penggunaan Dasar
 
 ```go
@@ -68,7 +79,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/opannapo/statulib/healthcheck"
+	"github.com/opannapo/statulib/lib/healthcheck"
 )
 
 func main() {
@@ -307,6 +318,17 @@ Defaults:
 
 ---
 
+## Installation
+
+```bash
+go get github.com/opannapo/statulib/lib/healthcheck@latest
+go mod tidy
+# or explicitly download the module
+go mod download github.com/opannapo/statulib/lib/healthcheck
+```
+
+---
+
 ## Basic Usage
 
 ```go
@@ -319,7 +341,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/opannapo/statulib/healthcheck"
+	"github.com/opannapo/statulib/lib/healthcheck"
 )
 
 func main() {

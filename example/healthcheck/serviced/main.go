@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/opannapo/statulib/healthcheck"
+	"github.com/opannapo/statulib/lib/healthcheck"
 )
 
 func getEnv(key, fallback string) string {
