@@ -19,6 +19,7 @@ const (
 
 	defaultDegradedThreshold = 5 * time.Second
 	defaultTimeout           = 10 * time.Second
+	hiddenErrorMessage       = "error details hidden by configuration"
 )
 
 // CheckFunc is a function that verifies the health of a single dependency.
@@ -39,6 +40,7 @@ type Config struct {
 	Version           string
 	DegradedThreshold time.Duration
 	Timeout           time.Duration
+	ExposeErrors      bool
 	Checks            []Check
 }
 
@@ -82,7 +84,7 @@ func NewHandler(cfg Config) http.HandlerFunc {
 		ctx, cancel := context.WithTimeout(r.Context(), cfg.Timeout)
 		defer cancel()
 
-		results := runChecks(ctx, cfg.Checks)
+		results := runChecks(ctx, cfg.Checks, cfg.ExposeErrors)
 		totalLatency := time.Since(start)
 
 		overallStatus := evaluateStatus(cfg.Checks, results, totalLatency, cfg.DegradedThreshold)
@@ -116,7 +118,7 @@ func durationMs(d time.Duration) float64 {
 	return float64(d) / float64(time.Millisecond)
 }
 
-func runChecks(ctx context.Context, checks []Check) []CheckResult {
+func runChecks(ctx context.Context, checks []Check, exposeErrors bool) []CheckResult {
 	if len(checks) == 0 {
 		return nil
 	}
@@ -133,23 +135,33 @@ func runChecks(ctx context.Context, checks []Check) []CheckResult {
 			chkStart := time.Now()
 
 			if c.Fn == nil {
-				out <- CheckResult{
+				res := CheckResult{
 					Name:      c.Name,
 					Status:    StatusDown,
 					LatencyMs: durationMs(time.Since(chkStart)),
-					Error:     "check function is nil",
 				}
+				if exposeErrors {
+					res.Error = "check function is nil"
+				} else {
+					res.Error = hiddenErrorMessage
+				}
+				out <- res
 				return
 			}
 
 			defer func() {
 				if r := recover(); r != nil {
-					out <- CheckResult{
+					res := CheckResult{
 						Name:      c.Name,
 						Status:    StatusDown,
 						LatencyMs: durationMs(time.Since(chkStart)),
-						Error:     fmt.Sprintf("panic: %v", r),
 					}
+					if exposeErrors {
+						res.Error = fmt.Sprintf("panic: %v", r)
+					} else {
+						res.Error = hiddenErrorMessage
+					}
+					out <- res
 				}
 			}()
 
@@ -163,7 +175,11 @@ func runChecks(ctx context.Context, checks []Check) []CheckResult {
 			}
 			if err != nil {
 				res.Status = StatusDown
-				res.Error = err.Error()
+				if exposeErrors {
+					res.Error = err.Error()
+				} else {
+					res.Error = hiddenErrorMessage
+				}
 			}
 			out <- res
 		}(chk, ch)
@@ -175,12 +191,17 @@ func runChecks(ctx context.Context, checks []Check) []CheckResult {
 		case res := <-ch:
 			results[i] = res
 		case <-ctx.Done():
-			results[i] = CheckResult{
+			res := CheckResult{
 				Name:      checks[i].Name,
 				Status:    StatusDown,
 				LatencyMs: 0,
-				Error:     ctx.Err().Error(),
 			}
+			if exposeErrors {
+				res.Error = ctx.Err().Error()
+			} else {
+				res.Error = hiddenErrorMessage
+			}
+			results[i] = res
 		}
 	}
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"log"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/opannapo/statulib/healthcheck"
+	"github.com/redis/go-redis/v9"
 )
 
 func getEnv(key, fallback string) string {
@@ -29,6 +31,12 @@ func main() {
 	}
 	defer func() { _ = srDB.Close() }()
 
+	redisAddr := getEnv("REDIS_ADDR", "localhost:6379")
+	rdb := redis.NewClient(&redis.Options{
+		Addr: redisAddr,
+	})
+	defer func() { _ = rdb.Close() }()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", healthcheck.NewHandler(healthcheck.Config{
 		ServiceName:       "Service C",
@@ -37,6 +45,7 @@ func main() {
 		Version:           "1.0.0",
 		DegradedThreshold: 5 * time.Second,
 		Timeout:           10 * time.Second,
+		ExposeErrors:      true,
 		Checks: []healthcheck.Check{
 			{
 				Name:     "starrocks-sne",
@@ -49,6 +58,13 @@ func main() {
 				Fn: healthcheck.HTTPCheck(healthcheck.HTTPConfig{
 					Method: healthcheck.HTTPMethodGET,
 					URL:    httpCheckURL,
+				}),
+			},
+			{
+				Name:     "redis",
+				Critical: true,
+				Fn: healthcheck.General(func(ctx context.Context) error {
+					return rdb.Ping(ctx).Err()
 				}),
 			},
 		},

@@ -151,7 +151,8 @@ func TestNewHandler_MethodNotAllowedAndHead(t *testing.T) {
 
 func TestNewHandler_NilAndPanicCheck(t *testing.T) {
 	handler := NewHandler(Config{
-		ServiceName: "Resilient Service",
+		ServiceName:  "Resilient Service",
+		ExposeErrors: true,
 		Checks: []Check{
 			{Name: "nil-check", Critical: true, Fn: nil},
 			{Name: "panic-check", Critical: false, Fn: func(ctx context.Context) error { panic("boom") }},
@@ -225,5 +226,8 @@ func TestNewHandler_TimeoutAndDecimalLatency(t *testing.T) {
 	}
 	if resp.Checks[1].Status != StatusDown {
 		t.Fatalf("expected hanging check to be down, got %+v", resp.Checks[1])
+	}
+	if resp.Checks[1].Error != hiddenErrorMessage {
+		t.Fatalf("expected error %q when ExposeErrors is false, got %q", hiddenErrorMessage, resp.Checks[1].Error)
 	}
 }
