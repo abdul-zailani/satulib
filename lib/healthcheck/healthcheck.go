@@ -13,9 +13,10 @@ import (
 type Status string
 
 const (
-	StatusUp       Status = "up"
-	StatusDegraded Status = "degraded"
-	StatusDown     Status = "down"
+	StatusUp          Status = "up"
+	StatusDegraded    Status = "degraded"
+	StatusDown        Status = "down"
+	StatusMaintenance Status = "maintenance"
 
 	defaultDegradedThreshold = 5 * time.Second
 	defaultTimeout           = 10 * time.Second
@@ -32,6 +33,15 @@ type Check struct {
 	Fn       CheckFunc
 }
 
+// MaintenanceConfig defines planned maintenance details returned when a service is in maintenance mode.
+type MaintenanceConfig struct {
+	Title    string `json:"title,omitempty"`
+	Message  string `json:"message,omitempty"`
+	Severity string `json:"severity,omitempty"`
+	StartAt  string `json:"start_at,omitempty"`
+	EndAt    string `json:"end_at,omitempty"`
+}
+
 // Config configures the healthcheck HTTP handler.
 type Config struct {
 	ServiceName       string
@@ -41,6 +51,7 @@ type Config struct {
 	DegradedThreshold time.Duration
 	Timeout           time.Duration
 	ExposeErrors      bool
+	Maintenance       *MaintenanceConfig
 	Checks            []Check
 }
 
@@ -54,14 +65,15 @@ type CheckResult struct {
 
 // Response is the JSON payload returned by the healthcheck endpoint.
 type Response struct {
-	ServiceName string        `json:"service_name"`
-	ServiceKey  string        `json:"service_key,omitempty"`
-	Environment string        `json:"environment,omitempty"`
-	Version     string        `json:"version,omitempty"`
-	Status      Status        `json:"status"`
-	Timestamp   string        `json:"timestamp"`
-	LatencyMs   float64       `json:"latency_ms"`
-	Checks      []CheckResult `json:"checks,omitempty"`
+	ServiceName string             `json:"service_name"`
+	ServiceKey  string             `json:"service_key,omitempty"`
+	Environment string             `json:"environment,omitempty"`
+	Version     string             `json:"version,omitempty"`
+	Status      Status             `json:"status"`
+	Maintenance *MaintenanceConfig `json:"maintenance,omitempty"`
+	Timestamp   string             `json:"timestamp"`
+	LatencyMs   float64            `json:"latency_ms"`
+	Checks      []CheckResult      `json:"checks,omitempty"`
 }
 
 // NewHandler returns an http.HandlerFunc that executes configured health checks
@@ -81,6 +93,27 @@ func NewHandler(cfg Config) http.HandlerFunc {
 		}
 
 		start := time.Now()
+		if cfg.Maintenance != nil {
+			resp := Response{
+				ServiceName: cfg.ServiceName,
+				ServiceKey:  cfg.ServiceKey,
+				Environment: cfg.Environment,
+				Version:     cfg.Version,
+				Status:      StatusMaintenance,
+				Maintenance: cfg.Maintenance,
+				Timestamp:   time.Now().UTC().Format(time.RFC3339),
+				LatencyMs:   durationMs(time.Since(start)),
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusOK)
+			if r.Method == http.MethodHead {
+				return
+			}
+			_ = json.NewEncoder(w).Encode(resp)
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(r.Context(), cfg.Timeout)
 		defer cancel()
 

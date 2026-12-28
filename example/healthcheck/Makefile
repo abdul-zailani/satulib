@@ -1,4 +1,4 @@
-.PHONY: help run-servicea run-serviceb run-servicec
+.PHONY: help run-servicea run-serviceb run-servicec run-serviced
 
 help:
 	@echo "Available targets:"
@@ -14,3 +14,6 @@ run-b:
 
 run-c:
 	cd servicec && go run .
+
+run-d:
+	cd serviced && go run .

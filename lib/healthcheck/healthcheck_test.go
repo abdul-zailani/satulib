@@ -231,3 +231,51 @@ func TestNewHandler_TimeoutAndDecimalLatency(t *testing.T) {
 		t.Fatalf("expected error %q when ExposeErrors is false, got %q", hiddenErrorMessage, resp.Checks[1].Error)
 	}
 }
+
+func TestNewHandler_MaintenanceMode(t *testing.T) {
+	called := false
+	handler := NewHandler(Config{
+		ServiceName: "Maintenance Service",
+		ServiceKey:  "svc_d",
+		Environment: "production",
+		Maintenance: &MaintenanceConfig{
+			Title:    "Scheduled Maintenance",
+			Message:  "Scheduled maintenance: database migration",
+			Severity: "info",
+			StartAt:  "2026-12-28T22:00:00+07:00",
+			EndAt:    "2026-12-29T01:00:00+07:00",
+		},
+		Checks: []Check{
+			{
+				Name:     "db",
+				Critical: true,
+				Fn: func(ctx context.Context) error {
+					called = true
+					return errors.New("should not run")
+				},
+			},
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	rec := httptest.NewRecorder()
+	handler(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for maintenance, got %d", rec.Code)
+	}
+	if called {
+		t.Fatal("expected checks to be skipped during maintenance mode")
+	}
+
+	var resp Response
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if resp.Status != StatusMaintenance {
+		t.Fatalf("expected status %q, got %q", StatusMaintenance, resp.Status)
+	}
+	if resp.Maintenance == nil || resp.Maintenance.Message != "Scheduled maintenance: database migration" {
+		t.Fatalf("unexpected maintenance config: %+v", resp.Maintenance)
+	}
+}
