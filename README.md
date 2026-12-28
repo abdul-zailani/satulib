@@ -1,0 +1,45 @@
+# [ID] satulib
+
+Kumpulan common Go library standar untuk digunakan di seluruh microservice.
+
+## Prinsip Desain
+- **Clean & Minimal Dependencies:** Setiap library di dalam `lib/` diupayakan hanya menggunakan Go standard library (tanpa dependency pihak ketiga) agar tetap ringan dan tidak mengunci service pada driver tertentu.
+- **Modular:** Setiap package berdiri sendiri di bawah direktori `lib/<nama-lib>` dan memiliki dokumentasi serta unit test masing-masing.
+
+## Daftar Library
+
+| Library | Deskripsi | Dokumentasi | Contoh |
+|---|---|---|---|
+| `healthcheck` | Endpoint `/health` standar dengan dukungan `up`, `degraded`, `down`, dan `maintenance` | [lib/healthcheck/README.md](lib/healthcheck/README.md) | [example/healthcheck](example/healthcheck) |
+
+## Menjalankan Semua Unit Test
+
+```bash
+cd lib
+go test -v -race ./...
+```
+
+---
+
+<hr style="border: 4px solid currentColor;" />
+
+# [EN] satulib
+
+A collection of standard common Go libraries for microservices.
+
+## Design Principles
+- **Clean & Minimal Dependencies:** Each library under `lib/` aims to use only the Go standard library (zero third-party dependencies) to stay lightweight and avoid locking services into specific drivers.
+- **Modular:** Each package lives independently under `lib/<lib-name>` with its own documentation and unit tests.
+
+## Available Libraries
+
+| Library | Description | Documentation | Examples |
+|---|---|---|---|
+| `healthcheck` | Standard `/health` endpoint supporting `up`, `degraded`, `down`, and `maintenance` | [lib/healthcheck/README.md](lib/healthcheck/README.md) | [example/healthcheck](example/healthcheck) |
+
+## Running All Unit Tests
+
+```bash
+cd lib
+go test -v -race ./...
+```
